@@ -1,0 +1,26 @@
+# RiskEngine — full stack (FastAPI backend + nginx-served React frontend)
+services:
+  backend:
+    build: ./backend
+    container_name: riskengine-backend
+    environment:
+      # Set to "1" to allow live Yahoo Finance downloads inside the container.
+      RISKENGINE_ENABLE_YFINANCE: "1"
+      RISKENGINE_CORS_ORIGINS: "http://localhost:8080"
+      RISKENGINE_SAMPLE_DIR: "/sample_data"
+    volumes:
+      - riskengine-data:/data
+      - ./sample_data:/sample_data:ro
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    container_name: riskengine-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  riskengine-data:

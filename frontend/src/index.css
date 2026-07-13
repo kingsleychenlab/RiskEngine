@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Neutral institutional palette. Light + dark via CSS variables. */
+:root {
+  --surface: 249 250 251;   /* app background */
+  --panel: 255 255 255;     /* cards / panels */
+  --edge: 226 232 240;      /* borders */
+  --ink: 15 23 42;          /* primary text */
+  --muted: 71 85 105;       /* secondary text */
+  --faint: 148 163 184;     /* tertiary text */
+  --accent: 37 99 235;      /* single restrained accent (blue) */
+  --positive: 22 133 89;    /* gains */
+  --negative: 197 48 48;    /* losses */
+  --warn: 180 120 20;       /* warnings */
+}
+
+.dark {
+  --surface: 8 11 18;
+  --panel: 16 21 31;
+  --edge: 32 41 58;
+  --ink: 226 232 240;
+  --muted: 148 163 184;
+  --faint: 100 116 139;
+  --accent: 96 165 250;
+  --positive: 52 211 153;
+  --negative: 248 113 113;
+  --warn: 234 179 8;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-surface text-ink font-sans antialiased;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+}
+
+/* Tabular numbers for all metric/monospace figures. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thin, subtle scrollbars. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-edge rounded-full;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Restrained fade-in for content panels. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+.skeleton {
+  @apply relative overflow-hidden bg-edge/60 rounded;
+}
+.skeleton::after {
+  content: "";
+  @apply absolute inset-0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--faint) / 0.15),
+    transparent
+  );
+  animation: shimmer 1.4s infinite;
+}

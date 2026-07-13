@@ -1,0 +1,13 @@
+ticker,quantity,purchase_price,sector
+AAPL,40,185.50,Technology
+MSFT,25,410.25,Technology
+NVDA,15,620.00,Technology
+JPM,30,198.10,Financials
+BAC,80,38.40,Financials
+XOM,45,117.80,Energy
+CVX,20,155.30,Energy
+JNJ,35,152.10,Health Care
+UNH,10,495.60,Health Care
+PG,30,162.40,Consumer Staples
+KO,60,60.15,Consumer Staples
+HD,12,360.20,Consumer Discretionary

@@ -1,0 +1,21 @@
+{
+  "description": "Example custom stress scenarios. Shocks are decimal returns applied per sector; 'Market' is the default for unlisted sectors and 'Volatility' is informational. Paste these into the Stress Testing page's custom builder (values shown there as percentages).",
+  "scenarios": [
+    {
+      "name": "Tech Correction + Rate Spike",
+      "shocks": { "Technology": -0.15, "Financials": -0.10, "Energy": 0.08, "Market": -0.12, "Volatility": 0.40 }
+    },
+    {
+      "name": "Stagflation Shock",
+      "shocks": { "Energy": 0.20, "Consumer Staples": -0.05, "Technology": -0.20, "Market": -0.15, "Volatility": 0.55 }
+    },
+    {
+      "name": "Risk-Off Flight to Quality",
+      "shocks": { "Technology": -0.18, "Financials": -0.14, "Health Care": -0.04, "Market": -0.13, "Volatility": 0.70 }
+    },
+    {
+      "name": "Mild Recession",
+      "shocks": { "Consumer Discretionary": -0.22, "Financials": -0.18, "Industrials": -0.16, "Market": -0.12 }
+    }
+  ]
+}
