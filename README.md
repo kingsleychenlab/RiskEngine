@@ -489,9 +489,9 @@ are dropped.
    date range; report any tickers with no history.
 2. **Build quantities & prices** — restrict to tickers with data; forward-fill gaps.
 3. **Asset returns** — simple daily returns per asset (`P_t/P_{t−1} − 1`).
-4. **Portfolio value series** — `V_t = Σ q_i·P_{i,t}` (true buy-and-hold; weights drift
+4. **Portfolio value series** — $V_t = \sum_i q_i P_{i,t}$ (true buy-and-hold; weights drift
    naturally with prices).
-5. **Portfolio returns** — `r_t = V_t/V_{t−1} − 1`.
+5. **Portfolio returns** — $r_t = V_t / V_{t-1} - 1$.
 6. **Current weights & market values** — from the latest available price per asset.
 7. **Position detail** — latest price, market value, weight, and P&L vs cost basis.
 8. **Summary metrics** — annualized return/vol, Sharpe, Sortino, max drawdown, Calmar, and
@@ -518,150 +518,152 @@ The result is a single JSON payload (keys: `meta`, `portfolio`, `metrics`, `var`
 
 ## Quantitative methodology & formulas
 
-**Notation.** `r_t` = daily portfolio return; `n` = number of observations; `A = 252`
-(trading days/year); `w` = vector of current weights; `Σ` = asset return covariance;
-`r_f` = daily risk-free rate (converted from the annual input as `(1+R_f)^{1/A} − 1`).
+> The equations below use GitHub-flavored LaTeX math and render on GitHub and in most
+> Markdown previewers (e.g. VS Code). Each formula corresponds one-to-one with the code in
+> `backend/app/risk/` and `backend/app/services/`.
+
+**Notation.** $r_t$ = daily portfolio return; $n$ = number of return observations;
+$A = 252$ (trading days per year); $w$ = vector of current portfolio weights;
+$\Sigma$ = daily asset-return covariance matrix; $R_f$ = the annual risk-free rate you
+supply, converted to a daily rate
+
+$$r_f = (1 + R_f)^{1/A} - 1.$$
 
 ### Returns, value, and weights
 
-```
-Portfolio value       V_t = Σ_i q_i · P_{i,t}
-Portfolio return      r_t = V_t / V_{t-1} − 1
-Current weight        w_i = q_i · P_{i,T} / Σ_j q_j · P_{j,T}
-Cumulative return     C_t = Π_{s≤t} (1 + r_s) − 1
-```
-Using the mark-to-market value series makes weights drift with prices automatically — this is
-the true buy-and-hold return rather than a fixed-weight approximation.
+For fixed share quantities $q_i$ and prices $P_{i,t}$ (latest date $T$):
+
+$$V_t = \sum_i q_i\,P_{i,t}, \qquad r_t = \frac{V_t}{V_{t-1}} - 1, \qquad w_i = \frac{q_i\,P_{i,T}}{\sum_j q_j\,P_{j,T}}, \qquad C_t = \prod_{s \le t}(1 + r_s) - 1$$
+
+Using the mark-to-market value series $V_t$ makes weights drift with prices automatically —
+this is the true buy-and-hold return, not a fixed-weight approximation. $C_t$ is the
+cumulative (compounded) return.
 
 ### Annualized return & volatility
 
-```
-R_ann = ( Π_t (1 + r_t) )^{A/n} − 1            (geometric)
-σ_ann = stdev(r_t; ddof=1) · √A
-```
-`R_ann` is the compound annual growth rate. If cumulative growth is non-positive (total
-loss), the engine falls back to arithmetic annualization to stay finite.
+$$R_{\text{ann}} = \left(\prod_{t=1}^{n}(1 + r_t)\right)^{A/n} - 1, \qquad \sigma_{\text{ann}} = \operatorname{stdev}(r_t)\,\sqrt{A}$$
+
+$R_{\text{ann}}$ is the geometric compound annual growth rate; the sample standard deviation
+uses $\text{ddof}=1$. If cumulative growth is non-positive (a total loss), the engine falls
+back to arithmetic annualization to stay finite.
 
 ### Sharpe ratio
 
-```
-Sharpe = mean(r_t − r_f) / stdev(r_t − r_f; ddof=1) · √A
-```
-Excess return per unit of total volatility, annualized. Higher is better; `0` is returned
-when volatility is zero.
+$$\text{Sharpe} = \frac{\operatorname{mean}(r_t - r_f)}{\operatorname{stdev}(r_t - r_f)}\,\sqrt{A}$$
+
+Excess return per unit of total volatility, annualized. Returns $0$ when volatility is zero.
 
 ### Sortino ratio
 
-```
-downside_dev = √( mean( min(r_t − r_f, 0)^2 ) ) · √A
-Sortino      = mean(r_t − r_f) · A / downside_dev
-```
-Like Sharpe but penalizes only downside volatility, so upside variability is not treated as risk.
+$$\sigma_d = \sqrt{\operatorname{mean}\!\big(\min(r_t - r_f,\, 0)^2\big)}\,\sqrt{A}, \qquad \text{Sortino} = \frac{\operatorname{mean}(r_t - r_f)\,A}{\sigma_d}$$
+
+Like Sharpe, but the denominator $\sigma_d$ (annualized downside deviation) penalizes only
+returns below the target $r_f$, so upside variability is not treated as risk.
 
 ### Maximum drawdown & Calmar
 
-```
-W_t = Π_{s≤t}(1 + r_s)                          (wealth index)
-DD_t = W_t / max_{s≤t} W_s − 1                  (≤ 0)
-MDD  = min_t DD_t
-Calmar = R_ann / |MDD|
-```
-The largest peak-to-trough decline. Calmar rewards return per unit of worst-case loss.
+$$W_t = \prod_{s \le t}(1 + r_s), \qquad \text{DD}_t = \frac{W_t}{\max_{s \le t} W_s} - 1 \le 0, \qquad \text{MDD} = \min_t \text{DD}_t, \qquad \text{Calmar} = \frac{R_{\text{ann}}}{\lvert \text{MDD}\rvert}$$
 
-### Beta & alpha (vs a benchmark `b`)
+$W_t$ is the wealth index; MDD is the largest peak-to-trough decline. Calmar rewards return
+per unit of worst-case loss.
 
-```
-β = cov(r_p, r_b) / var(r_b)
-α = ( mean(r_p) − [ r_f + β·(mean(r_b) − r_f) ] ) · A       (annualized Jensen's alpha)
-```
-Beta is market sensitivity; alpha is annualized excess return beyond what beta explains.
+### Beta & alpha (vs a benchmark $b$)
+
+$$\beta = \frac{\operatorname{cov}(r_p,\, r_b)}{\operatorname{var}(r_b)}, \qquad \alpha = \Big(\operatorname{mean}(r_p) - \big[\,r_f + \beta\,(\operatorname{mean}(r_b) - r_f)\,\big]\Big)\,A$$
+
+$\beta$ is market sensitivity; $\alpha$ (annualized Jensen's alpha) is the excess return
+beyond what beta explains. Both require overlapping benchmark history.
 
 ### Tracking error & information ratio
 
-```
-active_t = r_{p,t} − r_{b,t}
-TE = stdev(active; ddof=1) · √A
-IR = mean(active) · A / TE
-```
-Tracking error is the volatility of active returns; the information ratio is active return
-per unit of tracking error.
+$$a_t = r_{p,t} - r_{b,t}, \qquad \text{TE} = \operatorname{stdev}(a_t)\,\sqrt{A}, \qquad \text{IR} = \frac{\operatorname{mean}(a_t)\,A}{\text{TE}}$$
+
+Tracking error is the annualized volatility of active returns $a_t$; the information ratio is
+active return per unit of tracking error.
 
 ### Portfolio variance & covariance
 
-```
-σ_p² = wᵀ Σ w            σ_p = √(wᵀ Σ w)
-```
-The displayed covariance matrix is annualized (`Σ_daily · A`); the correlation matrix is the
-Pearson correlation of daily returns.
+$$\sigma_p^2 = w^{\top}\Sigma\,w, \qquad \sigma_p = \sqrt{w^{\top}\Sigma\,w}$$
 
-### Value at Risk
+The displayed covariance matrix is annualized ($\Sigma \cdot A$); the correlation matrix is
+the Pearson correlation of daily returns.
 
-VaR/ES are reported as **positive loss fractions** of portfolio value; a 95% 1-day VaR of
-`0.021` means "we expect not to lose more than 2.1% on 95% of days." Always `ES ≥ VaR`.
+### Value at Risk & Expected Shortfall
 
-**Historical (empirical):** at confidence `c`, with `α = 1 − c`,
-```
-VaR_c = − quantile_α(r)
-ES_c  = − mean( r | r ≤ quantile_α(r) )
-```
+VaR and ES are reported as **positive loss fractions** of portfolio value; a 95% 1-day VaR of
+$0.021$ means "we expect not to lose more than 2.1% on 95% of days." By construction
+$\text{ES} \ge \text{VaR}$.
+
+**Historical (empirical)** — at confidence $c$ with $\alpha = 1 - c$, using the empirical
+$\alpha$-quantile $Q_\alpha(r)$:
+
+$$\text{VaR}_c = -\,Q_\alpha(r), \qquad \text{ES}_c = -\,\operatorname{mean}\!\big(r \mid r \le Q_\alpha(r)\big)$$
+
 No distributional assumption; captures the sample's fat tails and skew.
 
-**Parametric (Gaussian):** with `z_α = Φ⁻¹(α)` (negative) and `φ` the standard-normal pdf,
-```
-VaR_c = − ( μ + σ · z_α )
-ES_c  = − ( μ − σ · φ(z_α) / α )
-```
+**Parametric (Gaussian)** — with $z_\alpha = \Phi^{-1}(\alpha)$ (negative), standard-normal
+pdf $\varphi$, and sample mean/std $\mu,\sigma$:
+
+$$\text{VaR}_c = -\big(\mu + \sigma\,z_\alpha\big), \qquad \text{ES}_c = -\Big(\mu - \sigma\,\tfrac{\varphi(z_\alpha)}{\alpha}\Big)$$
+
 Fast and smooth; understates tail risk when returns are non-normal.
 
-**Monte Carlo:** simulate portfolio returns (below), then take the empirical `VaR_c`/`ES_c`
-of the simulated distribution.
+**Monte Carlo** — take the empirical $\text{VaR}_c$/$\text{ES}_c$ of the simulated portfolio
+return distribution (below).
 
-**Horizon scaling.** Historical & Monte-Carlo VaR use the square-root-of-time rule
-(`VaR_h = VaR_1 · √h`); parametric VaR scales `μ` by `h` and `σ` by `√h`. All assume
-i.i.d. daily returns.
+**Horizon scaling.** For an $h$-day holding period:
+
+- **Historical:** square-root-of-time rule, $\text{VaR}_h = \text{VaR}_1\sqrt{h}$ (ES likewise).
+- **Parametric:** scale the mean by $h$ and the volatility by $\sqrt{h}$, i.e. $\mu_h = \mu h$, $\sigma_h = \sigma\sqrt{h}$.
+- **Monte Carlo:** the horizon is simulated **directly** by drawing from $\mathcal{N}(h\mu,\, h\Sigma)$ — no post-hoc scaling is applied.
+
+All three assume i.i.d. daily returns.
 
 ### Monte Carlo simulation
 
-Asset returns are modelled as multivariate normal, `R ~ N(μ, Σ)`. A Cholesky factor
-`L` (with `L Lᵀ = Σ`) turns i.i.d. standard-normal draws `Z` into correlated returns. Over an
-`h`-day horizon, assuming i.i.d. daily returns, the cumulative asset return vector is
-`≈ N(h·μ, h·Σ)`, so one correlated draw yields a full horizon return without looping over days:
+Asset returns are modelled as multivariate normal, $R \sim \mathcal{N}(\mu, \Sigma)$. A
+Cholesky factor $L$ (lower-triangular, with $L L^{\top} = \Sigma$) turns i.i.d.
+standard-normal draws $Z$ into correlated returns. Assuming i.i.d. daily returns, the
+cumulative $h$-day asset-return vector is approximately $\mathcal{N}(h\mu,\, h\Sigma)$, so a
+single correlated draw yields a full horizon return with no per-day loop:
 
-```
-R_h = h·μ + Z · (√h · L)ᵀ          (Z: n_sims × N standard normal)
-r_portfolio = R_h · w
-```
-- **Cholesky** with a jitter/eigenvalue-clip fallback for near-singular covariance.
-- **Batched draws** (default 50k/batch) bound memory for very large simulation counts.
+$$R_h = h\mu + Z\,\big(\sqrt{h}\,L\big)^{\top}, \qquad r_{\text{port}} = R_h\,w$$
+
+where $Z$ is $n_{\text{sims}} \times N$ standard normal. Note $\operatorname{cov}\!\big(Z(\sqrt{h}L)^{\top}\big) = h\,L L^{\top} = h\Sigma$, as required.
+
+- **Cholesky** with a jitter / eigenvalue-clip fallback for near-singular covariance.
+- **Batched draws** (default 50k per batch) bound memory for very large simulation counts.
 - **Reproducible** for a fixed seed (identical stream regardless of batch size).
 
-Outputs: mean/median/std of simulated returns, loss probability `P(r < 0)`, best/worst
+Outputs: mean/median/std of simulated returns, loss probability $P(r < 0)$, best/worst
 outcome, VaR & ES at each confidence, and a 60-bin histogram.
 
 ### Risk contribution (Euler decomposition)
 
-Portfolio volatility `σ_p = √(wᵀΣw)` is homogeneous of degree 1 in `w`, so Euler's theorem
-gives an exact additive split:
+Portfolio volatility $\sigma_p = \sqrt{w^{\top}\Sigma w}$ is homogeneous of degree 1 in $w$,
+so Euler's theorem gives an exact additive split. With marginal (MCR), component (CCR), and
+percentage (PCR) contributions:
 
-```
-Marginal    MCR_i = (Σ w)_i / σ_p               = ∂σ_p/∂w_i
-Component   CCR_i = w_i · MCR_i                   ⇒  Σ_i CCR_i = σ_p
-Percentage  PCR_i = CCR_i / σ_p                   ⇒  Σ_i PCR_i = 1
-VaR share   VaRC_i = PCR_i · VaR_portfolio
-```
-Volatility figures are annualized (`·√A`). This identifies which holdings actually drive
-portfolio risk — often very different from their capital weights.
+$$\text{MCR}_i = \frac{(\Sigma w)_i}{\sigma_p} = \frac{\partial \sigma_p}{\partial w_i}, \qquad \text{CCR}_i = w_i\,\text{MCR}_i, \qquad \text{PCR}_i = \frac{\text{CCR}_i}{\sigma_p}$$
+
+$$\sum_i \text{CCR}_i = \sigma_p, \qquad \sum_i \text{PCR}_i = 1, \qquad \text{VaRC}_i = \text{PCR}_i \cdot \text{VaR}_{\text{portfolio}}$$
+
+Volatility figures are annualized ($\cdot\sqrt{A}$). Each asset's VaR contribution
+$\text{VaRC}_i$ splits the portfolio VaR by its risk share. This reveals which holdings
+actually drive risk — often very different from their capital weights.
 
 ### Exposure & concentration
 
-```
-Gross = Σ_i |MV_i|      Net = Σ_i MV_i
-Long  = Σ_{MV_i>0} MV_i   Short = Σ_{MV_i<0} MV_i
-HHI   = Σ_i (|MV_i| / Gross)^2          Effective holdings = 1 / HHI
-```
-HHI ranges from `1/N` (perfectly diversified) to `1` (single position). The effective number
-of holdings is the count of equally-weighted positions with the same concentration. The UI
-labels HHI qualitatively (Diversified → Highly concentrated).
+With signed market values $MV_i$:
+
+$$\text{Gross} = \sum_i \lvert MV_i\rvert, \quad \text{Net} = \sum_i MV_i, \quad \text{Long} = \!\!\sum_{MV_i > 0}\!\! MV_i, \quad \text{Short} = \!\!\sum_{MV_i < 0}\!\! MV_i$$
+
+$$\text{HHI} = \sum_i \left(\frac{\lvert MV_i\rvert}{\text{Gross}}\right)^{\!2}, \qquad N_{\text{eff}} = \frac{1}{\text{HHI}}$$
+
+The Herfindahl-Hirschman Index ranges from $1/N$ (perfectly diversified) to $1$ (a single
+position). The effective number of holdings $N_{\text{eff}}$ is the count of equally-weighted
+positions with the same concentration. The UI labels HHI qualitatively (Diversified →
+Highly concentrated).
 
 ---
 
@@ -669,13 +671,9 @@ labels HHI qualitatively (Diversified → Highly concentrated).
 
 A scenario is a dictionary of shocks by **sector**, plus a default **Market** shock and an
 informational **Volatility** shock (which is displayed but not applied to prices). For each
-holding:
+holding $i$ with sector $s_i$ and market value $MV_i$:
 
-```
-shock_i = sector_shock              if the scenario names the holding's sector
-        = β_i · Market_shock        otherwise   (β_i defaults to 1)
-loss_i  = market_value_i · shock_i
-```
+$$\text{shock}_i = \begin{cases} \text{shock}_{s_i} & \text{if the scenario names sector } s_i \\[4pt] \beta_i \cdot \text{shock}_{\text{Market}} & \text{otherwise } (\beta_i \text{ defaults to } 1) \end{cases} \qquad \text{loss}_i = MV_i \cdot \text{shock}_i$$
 
 The engine reports, per scenario: total portfolio loss, new (stressed) portfolio value,
 percentage drawdown, sector-level losses (with value-weighted average shock), asset-level
@@ -701,13 +699,15 @@ it to the realized next-day return. A *breach* is a day whose loss exceeds the p
 
 - **Breach frequency** — observed breaches vs the expected `(1 − c)` rate.
 - **Kupiec proportion-of-failures (POF)** — a likelihood-ratio test of whether the observed
-  breach rate matches the model's assumed exceedance probability `p = 1 − c`:
-  ```
-  LR = −2 · ln[ (1−p)^{n−x} p^x / ((1−π)^{n−x} π^x) ],   π = x/n
-  ```
-  `LR ~ χ²₁`; a p-value `< 0.05` rejects the model as mis-calibrated.
-- **Basel traffic light** — from the cumulative binomial probability of observing `x` breaches:
-  green (`< 95%`), yellow (`95–99.99%`), red (`≥ 99.99%`).
+  number of breaches $x$ in $n$ observations matches the model's assumed exceedance
+  probability $p = 1 - c$, where $\hat\pi = x/n$:
+
+$$\text{LR}_{\text{POF}} = -2\ln\!\left[\frac{(1-p)^{\,n-x}\,p^{\,x}}{(1-\hat\pi)^{\,n-x}\,\hat\pi^{\,x}}\right] \;\sim\; \chi^2_1$$
+
+  A p-value $< 0.05$ rejects the model as mis-calibrated.
+- **Basel traffic light** — from the cumulative binomial probability of observing $x$
+  breaches, $F(x) = \sum_{k=0}^{x}\binom{n}{k}p^k(1-p)^{n-k}$: green ($F < 0.95$), yellow
+  ($0.95 \le F < 0.9999$), red ($F \ge 0.9999$).
 - **Breach timeline** — the return series, the VaR threshold, and highlighted breach days.
 
 ---
@@ -760,7 +760,8 @@ Run the full analysis; optionally persist it.
 ```
 For `data_mode: "auto"`, omit `price_csv`; prices are fetched from Yahoo Finance.
 
-**Response (abridged)**
+**Response (abridged).** Real values from the two-position request above on the bundled
+sample prices — `…` marks omitted array elements:
 ```json
 {
   "run_id": null,
@@ -768,29 +769,31 @@ For `data_mode: "auto"`, omit `price_csv`; prices are fetched from Yahoo Finance
     "meta": {"source":"local","start":"2020-09-25","end":"2026-07-10","n_assets":2,
              "n_observations":1511,"missing_tickers":[],"benchmark":true,
              "risk_free_rate":0.04,"runtime_seconds":0.05},
-    "portfolio": {"current_value":12423.05,"cost_basis":12723.0,"total_pnl":-299.95,
-                  "total_pnl_pct":-0.0236,"positions":[ … ]},
-    "metrics": {"annualized_return":0.036,"annualized_volatility":0.105,
-                "sharpe_ratio":0.101,"sortino_ratio":0.14,"max_drawdown":-0.16,
-                "calmar_ratio":0.22,"beta":0.19,"alpha":0.008, … },
+    "portfolio": {"current_value":12423.05,"cost_basis":12721.0,"total_pnl":-297.95,
+                  "total_pnl_pct":-0.0234,"positions":[ … ]},
+    "metrics": {"annualized_return":0.037,"annualized_volatility":0.227,
+                "sharpe_ratio":0.101,"sortino_ratio":0.145,"max_drawdown":-0.472,
+                "calmar_ratio":0.078,"beta":0.243,"alpha":0.032, … },
     "var": {"grid":[{"method":"historical","confidence":0.95,"horizon_days":1,
-                     "var":0.011,"expected_shortfall":0.015}, … 24 entries],
-            "monte_carlo":{"n_simulations":50000,"loss_probability":0.49,
-                           "var":{"90":…,"95":…,"99":…},"histogram":{…}, … }},
-    "risk_contribution": {"tickers":[…],"percentage":[…], … },
-    "drawdown": {"max_drawdown":-0.16,"series":[…],"top_periods":[…]},
-    "exposure": {"hhi":0.11,"effective_holdings":8.8, … },
-    "backtest": {"breaches":70,"observations":1259,"kupiec_p_value":0.37,
-                 "traffic_light":"green", … },
-    "correlation": {"tickers":[…],"matrix":[[…]]},
-    "covariance":  {"tickers":[…],"matrix":[[…]]},
+                     "var":0.023,"expected_shortfall":0.029}, … 24 entries],
+            "monte_carlo":{"n_simulations":50000,"seed":42,"loss_probability":0.494,
+                           "var":{"90":…,"95":0.0239,"99":…},"histogram":{…}, … }},
+    "risk_contribution": {"tickers":["AAPL","XOM"],"percentage":[ … ], … },
+    "drawdown": {"max_drawdown":-0.472,"series":[…],"top_periods":[…]},
+    "exposure": {"hhi":0.676,"effective_holdings":1.48, … },
+    "backtest": {"breaches":79,"observations":1259,"kupiec_p_value":0.046,
+                 "traffic_light":"yellow", … },
+    "correlation": {"tickers":["AAPL","XOM"],"matrix":[[1.0, …],[…, 1.0]]},
+    "covariance":  {"tickers":["AAPL","XOM"],"matrix":[[…]]},
     "timeseries":  {"performance":[…],"returns":[…],"drawdown":[…],
                     "rolling_volatility":[…],"rolling_sharpe":[…],
                     "return_distribution":{"bins":[…],"counts":[…]}}
   }
 }
 ```
-Set `"save": true` (with a `name`) to persist the run and receive its `run_id`.
+(This concentrated two-stock example intentionally lands in the *yellow* traffic-light zone,
+illustrating how the Kupiec test flags a borderline model.) Set `"save": true` with a `name`
+to persist the run and receive its `run_id`.
 
 **Errors:** `400` (no positions / not enough overlapping history / bad local CSV), `502`
 (Yahoo Finance unavailable in auto mode).
@@ -1006,7 +1009,8 @@ analyses live only in the browser session.
 - **Gaussian Monte Carlo** — assumes multivariate-normal returns; it does not model fat tails,
   skew, or volatility clustering. A Student-t or historical-bootstrap variant would improve
   tail estimates.
-- **√-time horizon scaling** assumes i.i.d. daily returns.
+- **Multi-day horizon scaling** (√-time for historical/parametric VaR; direct
+  $\mathcal{N}(h\mu, h\Sigma)$ simulation for Monte Carlo) assumes i.i.d. daily returns.
 - **Stress scenarios are stylized, deterministic estimates**, not calibrated forecasts.
 - **Beta/alpha** require a benchmark with overlapping history; otherwise they are omitted.
 - **yfinance** depends on an unofficial endpoint; local mode is the reproducible path. Prices
