@@ -541,7 +541,7 @@ cumulative (compounded) return.
 
 ### Annualized return & volatility
 
-$$R_{\text{ann}} = \left(\prod_{t=1}^{n}(1 + r_t)\right)^{A/n} - 1, \qquad \sigma_{\text{ann}} = \operatorname{stdev}(r_t)\,\sqrt{A}$$
+$$R_{\text{ann}} = \left(\prod_{t=1}^{n}(1 + r_t)\right)^{A/n} - 1, \qquad \sigma_{\text{ann}} = \mathrm{stdev}(r_t)\,\sqrt{A}$$
 
 $R_{\text{ann}}$ is the geometric compound annual growth rate; the sample standard deviation
 uses $\text{ddof}=1$. If cumulative growth is non-positive (a total loss), the engine falls
@@ -549,13 +549,13 @@ back to arithmetic annualization to stay finite.
 
 ### Sharpe ratio
 
-$$\text{Sharpe} = \frac{\operatorname{mean}(r_t - r_f)}{\operatorname{stdev}(r_t - r_f)}\,\sqrt{A}$$
+$$\text{Sharpe} = \frac{\mathrm{mean}(r_t - r_f)}{\mathrm{stdev}(r_t - r_f)}\,\sqrt{A}$$
 
 Excess return per unit of total volatility, annualized. Returns $0$ when volatility is zero.
 
 ### Sortino ratio
 
-$$\sigma_d = \sqrt{\operatorname{mean}\!\big(\min(r_t - r_f,\, 0)^2\big)}\,\sqrt{A}, \qquad \text{Sortino} = \frac{\operatorname{mean}(r_t - r_f)\,A}{\sigma_d}$$
+$$\sigma_d = \sqrt{\mathrm{mean}\!\big(\min(r_t - r_f,\, 0)^2\big)}\,\sqrt{A}, \qquad \text{Sortino} = \frac{\mathrm{mean}(r_t - r_f)\,A}{\sigma_d}$$
 
 Like Sharpe, but the denominator $\sigma_d$ (annualized downside deviation) penalizes only
 returns below the target $r_f$, so upside variability is not treated as risk.
@@ -569,14 +569,14 @@ per unit of worst-case loss.
 
 ### Beta & alpha (vs a benchmark $b$)
 
-$$\beta = \frac{\operatorname{cov}(r_p,\, r_b)}{\operatorname{var}(r_b)}, \qquad \alpha = \Big(\operatorname{mean}(r_p) - \big[\,r_f + \beta\,(\operatorname{mean}(r_b) - r_f)\,\big]\Big)\,A$$
+$$\beta = \frac{\mathrm{cov}(r_p,\, r_b)}{\mathrm{var}(r_b)}, \qquad \alpha = \Big(\mathrm{mean}(r_p) - \big[\,r_f + \beta\,(\mathrm{mean}(r_b) - r_f)\,\big]\Big)\,A$$
 
 $\beta$ is market sensitivity; $\alpha$ (annualized Jensen's alpha) is the excess return
 beyond what beta explains. Both require overlapping benchmark history.
 
 ### Tracking error & information ratio
 
-$$a_t = r_{p,t} - r_{b,t}, \qquad \text{TE} = \operatorname{stdev}(a_t)\,\sqrt{A}, \qquad \text{IR} = \frac{\operatorname{mean}(a_t)\,A}{\text{TE}}$$
+$$a_t = r_{p,t} - r_{b,t}, \qquad \text{TE} = \mathrm{stdev}(a_t)\,\sqrt{A}, \qquad \text{IR} = \frac{\mathrm{mean}(a_t)\,A}{\text{TE}}$$
 
 Tracking error is the annualized volatility of active returns $a_t$; the information ratio is
 active return per unit of tracking error.
@@ -597,7 +597,7 @@ $\text{ES} \ge \text{VaR}$.
 **Historical (empirical)** — at confidence $c$ with $\alpha = 1 - c$, using the empirical
 $\alpha$-quantile $Q_\alpha(r)$:
 
-$$\text{VaR}_c = -\,Q_\alpha(r), \qquad \text{ES}_c = -\,\operatorname{mean}\!\big(r \mid r \le Q_\alpha(r)\big)$$
+$$\text{VaR}_c = -\,Q_\alpha(r), \qquad \text{ES}_c = -\,\mathrm{mean}\!\big(r \mid r \le Q_\alpha(r)\big)$$
 
 No distributional assumption; captures the sample's fat tails and skew.
 
@@ -629,7 +629,7 @@ single correlated draw yields a full horizon return with no per-day loop:
 
 $$R_h = h\mu + Z\,\big(\sqrt{h}\,L\big)^{\top}, \qquad r_{\text{port}} = R_h\,w$$
 
-where $Z$ is $n_{\text{sims}} \times N$ standard normal. Note $\operatorname{cov}\!\big(Z(\sqrt{h}L)^{\top}\big) = h\,L L^{\top} = h\Sigma$, as required.
+where $Z$ is $n_{\text{sims}} \times N$ standard normal. Note $\mathrm{cov}\!\big(Z(\sqrt{h}L)^{\top}\big) = h\,L L^{\top} = h\Sigma$, as required.
 
 - **Cholesky** with a jitter / eigenvalue-clip fallback for near-singular covariance.
 - **Batched draws** (default 50k per batch) bound memory for very large simulation counts.
